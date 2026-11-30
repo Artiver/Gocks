@@ -115,13 +115,15 @@ func isBenign(err error) bool {
 // refreshes it, and the read deadline is computed from it, so progress on the
 // peer side keeps this side alive even when it is itself idle.
 func copyHalf(ctx context.Context, dst, src net.Conn, lastActivity *atomic.Int64, timeout time.Duration) (int64, error) {
+	const copyBufferSize = 32 * 1024
+
 	defer func() {
 		closeRead(src)
 		closeWrite(dst)
 	}()
 
 	var total int64
-	buf := make([]byte, 32*1024)
+	buf := make([]byte, copyBufferSize)
 	for {
 		select {
 		case <-ctx.Done():

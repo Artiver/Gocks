@@ -1,3 +1,16 @@
+# 2026.11.30
+
+## 内部清理（重构批次 A）
+
+- `constant.UDPIdleTimeout` 由 `var` 改为 `const`。它是常量包内唯一的可变全局项，仅被 UDP 中继的三个协程只读使用，改为常量后消除可被并发改写的假配置项。
+- 删除无调用的 `server.Serve`，统一使用 `server.ServeListener`（`cmd` 与各代理/转发入口本就如此）。
+- `tunnel.copyHalf` 的 32 KiB 拷贝缓冲提为函数内常量 `copyBufferSize`，与 UDP 缓冲已集中定义的做法一致。
+- `protocol/socks5` 内部专用方法降级为不导出：`Addr.ParseFrom`/`Decode`/`Encode`/`Length`、`UDPHeader.Marshal`/`Unmarshal`；`UDPDatagram.Marshal`/`Unmarshal` 仍导出，因其被 `proxy/socks5` 的 UDP 中继使用。
+
+**内部 API 变更**：删除 `server.Serve`；上述 `Addr` 与 `UDPHeader` 方法由导出改为不导出。无 CLI、日志文本与运行时行为变化。
+
+**验证**：`go build ./...`、`go vet ./...` 通过，`gofmt -l cmd internal` 无输出，`go test ./... -race` 全部包通过；darwin/linux/windows × amd64/arm64 六平台交叉编译通过。本批仅涉及内部可见性、死代码与常量，无运行时行为变化，未额外做端到端联调。
+
 # 2026.11.18
 
 ## 启动日志改为链路图

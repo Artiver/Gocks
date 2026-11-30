@@ -49,12 +49,12 @@ func TestUDPDatagramMarshalUnmarshalRoundTrip(t *testing.T) {
 
 func TestUDPHeaderMarshalNilAddr(t *testing.T) {
 	h := NewUDPHeader(0, 0, nil)
-	buf, err := h.Marshal()
+	buf, err := h.marshal()
 	if err != nil {
 		t.Fatalf("Marshal nil addr error: %v", err)
 	}
 	var got UDPHeader
-	if _, err := got.Unmarshal(buf); err != nil {
+	if _, err := got.unmarshal(buf); err != nil {
 		t.Fatalf("Unmarshal error: %v", err)
 	}
 	if got.Addr.Type != AddrIPv4 {
@@ -65,12 +65,12 @@ func TestUDPHeaderMarshalNilAddr(t *testing.T) {
 func TestUDPHeaderUnmarshalErrors(t *testing.T) {
 	// too short
 	var h UDPHeader
-	if _, err := h.Unmarshal([]byte{0, 0}); err == nil {
+	if _, err := h.unmarshal([]byte{0, 0}); err == nil {
 		t.Error("too short: expected error")
 	}
 	// bad addr type
 	var h2 UDPHeader
-	if _, err := h2.Unmarshal([]byte{0, 0, 0, 0x09, 1, 2, 3, 4, 0, 0}); err == nil {
+	if _, err := h2.unmarshal([]byte{0, 0, 0, 0x09, 1, 2, 3, 4, 0, 0}); err == nil {
 		t.Error("bad addr type: expected error")
 	}
 }
@@ -106,7 +106,7 @@ func TestUDPDatagramUnmarshalNilHeader(t *testing.T) {
 }
 func TestUDPHeaderMarshalEncodeError(t *testing.T) {
 	h := NewUDPHeader(0, 0, &Addr{Type: AddrDomain, Host: strings.Repeat("x", 256), Port: 80})
-	if _, err := h.Marshal(); err != ErrBadFormat {
+	if _, err := h.marshal(); err != ErrBadFormat {
 		t.Errorf("Marshal encode error: got %v, want ErrBadFormat", err)
 	}
 }

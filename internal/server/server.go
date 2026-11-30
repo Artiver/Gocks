@@ -10,15 +10,6 @@ import (
 	"net"
 )
 
-// Serve listens on addr and serves it until ctx is cancelled.
-func Serve(ctx context.Context, label, addr string, handle func(net.Conn)) error {
-	listen, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	return ServeListener(ctx, label, listen, handle)
-}
-
 // ServeListener accepts connections on listen until ctx is cancelled, handling
 // each one in its own goroutine. A failed Accept is logged and retried after
 // constant.AcceptBackoff instead of spinning, and cancelling ctx closes the

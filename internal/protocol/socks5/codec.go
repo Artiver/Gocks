@@ -102,11 +102,11 @@ func writeMessage(w io.Writer, second byte, addr *Addr) error {
 	if addr == nil {
 		addr = &Addr{Type: AddrIPv4}
 	}
-	buf := make([]byte, 3+addr.Length())
+	buf := make([]byte, 3+addr.length())
 	buf[0] = Version
 	buf[1] = second
 	buf[2] = 0x00
-	if _, err := addr.Encode(buf[3:]); err != nil {
+	if _, err := addr.encode(buf[3:]); err != nil {
 		return err
 	}
 	_, err := w.Write(buf)

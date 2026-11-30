@@ -26,7 +26,7 @@ const HandshakeTimeout = 10 * time.Second
 // datagram. It is a session reclaim policy for the UDP side, independent of
 // the tunnel idle timeout: a relay that never times out would keep its
 // sessions and upstream sockets forever.
-var UDPIdleTimeout = 300 * time.Second
+const UDPIdleTimeout = 300 * time.Second
 
 // AcceptBackoff is the pause before retrying a failed Accept/ReadFrom.
 const AcceptBackoff = 1 * time.Second

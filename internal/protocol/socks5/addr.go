@@ -25,14 +25,14 @@ type Addr struct {
 // NewAddr parses a "host:port" string into an Addr, inferring the type.
 func NewAddr(saddr string) (*Addr, error) {
 	addr := &Addr{}
-	if err := addr.ParseFrom(saddr); err != nil {
+	if err := addr.parseFrom(saddr); err != nil {
 		return nil, err
 	}
 	return addr, nil
 }
 
-// ParseFrom fills the address from a "host:port" string and infers Type.
-func (addr *Addr) ParseFrom(saddr string) error {
+// parseFrom fills the address from a "host:port" string and infers Type.
+func (addr *Addr) parseFrom(saddr string) error {
 	host, sport, err := net.SplitHostPort(saddr)
 	if err != nil {
 		return err
@@ -94,8 +94,8 @@ func (addr *Addr) readBody(r io.Reader) (int64, error) {
 	return n + 2, nil
 }
 
-// Decode parses an address from b and returns the number of bytes consumed.
-func (addr *Addr) Decode(b []byte) (int, error) {
+// decode parses an address from b and returns the number of bytes consumed.
+func (addr *Addr) decode(b []byte) (int, error) {
 	if len(b) < 1 {
 		return 0, io.ErrUnexpectedEOF
 	}
@@ -111,9 +111,9 @@ func (addr *Addr) Decode(b []byte) (int, error) {
 	return 1 + int(n), nil
 }
 
-// Encode writes the wire representation into b and returns its length. b must
-// be at least Length() bytes long.
-func (addr *Addr) Encode(b []byte) (int, error) {
+// encode writes the wire representation into b and returns its length. b must
+// be at least length() bytes long.
+func (addr *Addr) encode(b []byte) (int, error) {
 	addr.checkType()
 
 	b[0] = addr.Type
@@ -166,8 +166,8 @@ func (addr *Addr) checkType() {
 	}
 }
 
-// Length returns the encoded length of the address in bytes.
-func (addr *Addr) Length() int {
+// length returns the encoded length of the address in bytes.
+func (addr *Addr) length() int {
 	addr.checkType()
 	switch addr.Type {
 	case AddrIPv4:

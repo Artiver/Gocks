@@ -23,8 +23,8 @@ func NewUDPHeader(rsv uint16, frag byte, addr *Addr) *UDPHeader {
 	return &UDPHeader{Rsv: rsv, Frag: frag, Addr: addr}
 }
 
-// Unmarshal parses a header from b and returns the number of bytes consumed.
-func (h *UDPHeader) Unmarshal(b []byte) (int, error) {
+// unmarshal parses a header from b and returns the number of bytes consumed.
+func (h *UDPHeader) unmarshal(b []byte) (int, error) {
 	if len(b) < 3 {
 		return 0, io.ErrUnexpectedEOF
 	}
@@ -34,23 +34,23 @@ func (h *UDPHeader) Unmarshal(b []byte) (int, error) {
 	if h.Addr == nil {
 		h.Addr = &Addr{}
 	}
-	n, err := h.Addr.Decode(b[3:])
+	n, err := h.Addr.decode(b[3:])
 	if err != nil {
 		return 0, err
 	}
 	return 3 + n, nil
 }
 
-// Marshal returns the wire representation of the header.
-func (h *UDPHeader) Marshal() ([]byte, error) {
+// marshal returns the wire representation of the header.
+func (h *UDPHeader) marshal() ([]byte, error) {
 	addr := h.Addr
 	if addr == nil {
 		addr = &Addr{Type: AddrIPv4}
 	}
-	buf := make([]byte, 3+addr.Length())
+	buf := make([]byte, 3+addr.length())
 	binary.BigEndian.PutUint16(buf[:2], h.Rsv)
 	buf[2] = h.Frag
-	if _, err := addr.Encode(buf[3:]); err != nil {
+	if _, err := addr.encode(buf[3:]); err != nil {
 		return nil, err
 	}
 	return buf, nil
@@ -72,7 +72,7 @@ func (d *UDPDatagram) Unmarshal(b []byte) error {
 	if d.Header == nil {
 		d.Header = &UDPHeader{}
 	}
-	n, err := d.Header.Unmarshal(b)
+	n, err := d.Header.unmarshal(b)
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (d *UDPDatagram) Marshal() ([]byte, error) {
 	if header == nil {
 		header = &UDPHeader{}
 	}
-	head, err := header.Marshal()
+	head, err := header.marshal()
 	if err != nil {
 		return nil, err
 	}

@@ -54,17 +54,17 @@ func TestAddrEncodeDecodeRoundTrip(t *testing.T) {
 		{Type: AddrDomain, Host: "a", Port: 1},
 	}
 	for _, a := range addrs {
-		buf := make([]byte, a.Length())
-		n, err := a.Encode(buf)
+		buf := make([]byte, a.length())
+		n, err := a.encode(buf)
 		if err != nil {
 			t.Errorf("Encode(%s) error: %v", a.String(), err)
 			continue
 		}
-		if n != a.Length() {
-			t.Errorf("Encode returned n=%d, Length=%d", n, a.Length())
+		if n != a.length() {
+			t.Errorf("Encode returned n=%d, Length=%d", n, a.length())
 		}
 		var dec Addr
-		dn, err := dec.Decode(buf)
+		dn, err := dec.decode(buf)
 		if err != nil {
 			t.Errorf("Decode(%s) error: %v", a.String(), err)
 			continue
@@ -86,12 +86,12 @@ func TestAddrEncodeDecodeRoundTrip(t *testing.T) {
 
 func TestAddrEncodeDecodeEmptyHost(t *testing.T) {
 	a := &Addr{Type: AddrIPv4, Host: "", Port: 0}
-	buf := make([]byte, a.Length())
-	if _, err := a.Encode(buf); err != nil {
+	buf := make([]byte, a.length())
+	if _, err := a.encode(buf); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
 	var dec Addr
-	if _, err := dec.Decode(buf); err != nil {
+	if _, err := dec.decode(buf); err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
 	if dec.Host != "0.0.0.0" {
@@ -105,12 +105,12 @@ func TestAddrEncodeDecodeEmptyHost(t *testing.T) {
 func TestAddrEncodeInvalidHostFallback(t *testing.T) {
 	// IPv4 with non-IP host falls back to 0.0.0.0
 	a := &Addr{Type: AddrIPv4, Host: "not-an-ip", Port: 80}
-	buf := make([]byte, a.Length())
-	if _, err := a.Encode(buf); err != nil {
+	buf := make([]byte, a.length())
+	if _, err := a.encode(buf); err != nil {
 		t.Fatalf("Encode IPv4 invalid: %v", err)
 	}
 	var dec Addr
-	if _, err := dec.Decode(buf); err != nil {
+	if _, err := dec.decode(buf); err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
 	if dec.Host != "0.0.0.0" {
@@ -119,12 +119,12 @@ func TestAddrEncodeInvalidHostFallback(t *testing.T) {
 
 	// IPv6 with non-IP host falls back to ::
 	b := &Addr{Type: AddrIPv6, Host: "not-an-ip", Port: 80}
-	buf2 := make([]byte, b.Length())
-	if _, err := b.Encode(buf2); err != nil {
+	buf2 := make([]byte, b.length())
+	if _, err := b.encode(buf2); err != nil {
 		t.Fatalf("Encode IPv6 invalid: %v", err)
 	}
 	var dec2 Addr
-	if _, err := dec2.Decode(buf2); err != nil {
+	if _, err := dec2.decode(buf2); err != nil {
 		t.Fatalf("Decode: %v", err)
 	}
 	if dec2.Host != "::" {
@@ -134,8 +134,8 @@ func TestAddrEncodeInvalidHostFallback(t *testing.T) {
 
 func TestAddrEncodeOversizeDomain(t *testing.T) {
 	a := &Addr{Type: AddrDomain, Host: strings.Repeat("x", 256), Port: 80}
-	buf := make([]byte, a.Length())
-	if _, err := a.Encode(buf); err != ErrBadFormat {
+	buf := make([]byte, a.length())
+	if _, err := a.encode(buf); err != ErrBadFormat {
 		t.Errorf("Encode oversize domain: got %v, want ErrBadFormat", err)
 	}
 }
@@ -143,32 +143,32 @@ func TestAddrEncodeOversizeDomain(t *testing.T) {
 func TestAddrDecodeErrors(t *testing.T) {
 	// bad address type
 	var a Addr
-	if _, err := a.Decode([]byte{0x09, 0, 0, 0, 0, 0, 0}); err != ErrBadAddrType {
+	if _, err := a.decode([]byte{0x09, 0, 0, 0, 0, 0, 0}); err != ErrBadAddrType {
 		t.Errorf("Decode bad type: got %v, want ErrBadAddrType", err)
 	}
 	// empty buffer
 	var b Addr
-	if _, err := b.Decode(nil); err != io.ErrUnexpectedEOF {
+	if _, err := b.decode(nil); err != io.ErrUnexpectedEOF {
 		t.Errorf("Decode nil: got %v, want io.ErrUnexpectedEOF", err)
 	}
 	// truncated IPv4 (needs 4+2 body bytes)
 	var c Addr
-	if _, err := c.Decode([]byte{AddrIPv4, 1, 2, 3}); err != io.ErrUnexpectedEOF {
+	if _, err := c.decode([]byte{AddrIPv4, 1, 2, 3}); err != io.ErrUnexpectedEOF {
 		t.Errorf("Decode truncated IPv4: got %v, want io.ErrUnexpectedEOF", err)
 	}
 	// truncated IPv6
 	var d Addr
-	if _, err := d.Decode([]byte{AddrIPv6, 1, 2, 3}); err != io.ErrUnexpectedEOF {
+	if _, err := d.decode([]byte{AddrIPv6, 1, 2, 3}); err != io.ErrUnexpectedEOF {
 		t.Errorf("Decode truncated IPv6: got %v, want io.ErrUnexpectedEOF", err)
 	}
 	// domain with missing length byte
 	var e Addr
-	if _, err := e.Decode([]byte{AddrDomain}); err != io.ErrUnexpectedEOF {
+	if _, err := e.decode([]byte{AddrDomain}); err != io.ErrUnexpectedEOF {
 		t.Errorf("Decode domain no length: got %v, want io.ErrUnexpectedEOF", err)
 	}
 	// domain truncated body
 	var f Addr
-	if _, err := f.Decode([]byte{AddrDomain, 5, 'a', 'b', 'c'}); err != io.ErrUnexpectedEOF {
+	if _, err := f.decode([]byte{AddrDomain, 5, 'a', 'b', 'c'}); err != io.ErrUnexpectedEOF {
 		t.Errorf("Decode truncated domain: got %v, want io.ErrUnexpectedEOF", err)
 	}
 }
@@ -176,8 +176,8 @@ func TestAddrDecodeErrors(t *testing.T) {
 func TestAddrReadBody(t *testing.T) {
 	// success: IPv4 body (no ATYP prefix)
 	a := &Addr{Type: AddrIPv4, Host: "10.0.0.1", Port: 80}
-	buf := make([]byte, a.Length())
-	a.Encode(buf)
+	buf := make([]byte, a.length())
+	a.encode(buf)
 	var rd Addr
 	rd.Type = AddrIPv4
 	n, err := rd.readBody(bytes.NewReader(buf[1:]))
@@ -250,7 +250,7 @@ func TestAddrLength(t *testing.T) {
 		{&Addr{Type: AddrDomain, Host: ""}, 4},
 	}
 	for _, c := range cases {
-		if got := c.addr.Length(); got != c.want {
+		if got := c.addr.length(); got != c.want {
 			t.Errorf("Length(%s) = %d, want %d", c.addr.String(), got, c.want)
 		}
 	}
@@ -297,8 +297,8 @@ func TestAddrReadBodyDomainAndPortErrors(t *testing.T) {
 	}
 	// domain success via readBody
 	e := &Addr{Type: AddrDomain, Host: "host.com", Port: 999}
-	buf := make([]byte, e.Length())
-	e.Encode(buf)
+	buf := make([]byte, e.length())
+	e.encode(buf)
 	var rd Addr
 	rd.Type = AddrDomain
 	if _, err := rd.readBody(bytes.NewReader(buf[1:])); err != nil {
