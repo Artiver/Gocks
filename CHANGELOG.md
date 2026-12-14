@@ -1,3 +1,17 @@
+# 2026.12.14
+
+## 隧道收尾阶段的连接重置不再记为错误
+
+修复 SSH 等客户端主动退出后，日志出现 `transport data error ... wsarecv: An existing connection was forcibly closed by the remote host` 的误导。客户端在收到服务器最后的数据后立即退出，其 TCP 协议栈以 RST 而非 FIN 关闭连接，这条连接上的读取因此得到「连接被重置」而不是 EOF。这是正常的收尾过程，此前被当作传输错误打印。
+
+- `tunnel.TransportDataContextStats` 改为在两个方向都结束后统一判定：新增 `reportable`，按完成顺序返回第一个值得报告的错误。若某个方向的错误是连接重置，且另一个方向在此之前已正常结束（EOF 等既有 `isBenign` 情形），则视为正常收尾，不返回错误。
+- 新增 `isConnReset`：Unix 下匹配 `ECONNRESET` / `ECONNABORTED` / `EPIPE`，Windows 下匹配 `WSAECONNRESET` / `WSAECONNABORTED`（`reset_unix.go` / `reset_windows.go`）。
+- 先于对端正常结束出现的重置（会话中途对端断开）、两侧都被重置以及其它错误，仍照旧返回。
+
+**日志行为变更**：一个方向正常结束、另一个方向随后被重置的隧道，不再输出 `transport data error` 行；`[TCP] ... closed after ...` 行不变。SOCKS5 / HTTP 代理走同一函数，判定结果相同。
+
+**验证**：新增用例在修改前可复现该错误（`read: connection reset by peer`），修改后通过。`internal/tunnel` 覆盖真实 RST 的读、写错误识别，两种完成顺序，以及「中途断开仍报告」。`go build ./...`、`go vet ./...` 通过，`gofmt -l cmd internal` 无输出，`go test ./... -race` 全部包通过；darwin/linux/windows × amd64/arm64 六平台交叉编译与 `go vet` 通过（在 Linux 上以 Go 1.26.12 运行）。未在 Windows 上原生运行，`WSAECONNRESET` 的匹配仅经交叉编译确认。
+
 # 2026.11.30
 
 ## 内部清理（重构批次 A）
