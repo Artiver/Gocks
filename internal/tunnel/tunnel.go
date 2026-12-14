@@ -45,11 +45,10 @@ func TransportDataStats(timeout time.Duration, source, target net.Conn) (Transpo
 // for that long; zero disables the idle timeout.
 //
 // The returned error is nil when the tunnel ended in an expected way. That
-// includes a connection reset on one side once the other side has already
-// ended cleanly: the peer closed its socket abruptly while that side's last
-// bytes or FIN were still in flight, as an SSH client does when it exits.
-// A reset that arrives first is reported, since it means a peer went away
-// while the tunnel was still in use.
+// includes a connection reset on one side as long as the other side ended
+// cleanly: a peer may close its socket abruptly while the tunnel is closing,
+// as an SSH client does when it exits. A reset is reported only when neither
+// side ended cleanly.
 func TransportDataContextStats(ctx context.Context, timeout time.Duration, source, target net.Conn) (TransportStats, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -72,8 +71,8 @@ func TransportDataContextStats(ctx context.Context, timeout time.Duration, sourc
 	}()
 
 	var stats TransportStats
-	// done holds the halves' results in completion order, which is what
-	// tells a reset during teardown from one in the middle of a session.
+	// done holds the halves' results in completion order, so that the first
+	// failure is the one reported.
 	done := make([]result, 0, 2)
 	completed := 0
 	finish := func(r result) {
@@ -107,17 +106,18 @@ func TransportDataContextStats(ctx context.Context, timeout time.Duration, sourc
 
 // reportable returns the first error among a finished tunnel's two halves, in
 // completion order, that is worth reporting, or nil if the tunnel ended in an
-// expected way. done must hold both halves. A connection reset is expected
-// when the other half had already ended cleanly by the time it happened: the
-// peer simply closed its socket abruptly while the tunnel was tearing down.
-// A reset that comes first is kept, because it means the peer went away while
-// the tunnel was still in use.
+// expected way. done must hold both halves. A connection reset on one side is
+// expected whenever the other side ended cleanly, whichever came first: the
+// peer closed its socket abruptly while the tunnel was closing, either right
+// after the other side's last bytes or, if it went away first, before the
+// clean close that its departure made the other side perform. Only when
+// neither side ended cleanly is the reset reported.
 func reportable(done []result) error {
 	for i, r := range done {
 		if isBenign(r.err) {
 			continue
 		}
-		if isConnReset(r.err) && i == 1 && isBenign(done[0].err) {
+		if isConnReset(r.err) && isBenign(done[1-i].err) {
 			continue
 		}
 		return r.err

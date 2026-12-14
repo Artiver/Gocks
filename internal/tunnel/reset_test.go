@@ -49,11 +49,12 @@ func TestTransportDataStats_ResetAfterCleanTeardown(t *testing.T) {
 	}
 }
 
-// TestTransportDataStats_ResetBeforeCleanCloseIsReported covers a client
-// that aborts mid-session: its RST arrives first and only then, after the
-// transport half-closes the server side, does the server close normally.
-// That is a real disconnect, so the reset must still be reported.
-func TestTransportDataStats_ResetBeforeCleanCloseIsReported(t *testing.T) {
+// TestTransportDataStats_ResetBeforeCleanClose covers the order in which an
+// SSH session actually ends: the client sends its final message and closes
+// abruptly, so its RST arrives first, and only then, after the transport
+// half-closes the server side, does the server close normally. The tunnel
+// ended with one side closing cleanly, so the reset must not be reported.
+func TestTransportDataStats_ResetBeforeCleanClose(t *testing.T) {
 	clientSide, source := tcpPair(t)
 	target, serverSide := tcpPair(t)
 	defer serverSide.Close()
@@ -68,14 +69,38 @@ func TestTransportDataStats_ResetBeforeCleanCloseIsReported(t *testing.T) {
 	abortWithReset(clientSide)
 
 	stats, err := TransportDataStats(0, source, target)
-	if err == nil {
-		t.Fatal("TransportDataStats returned nil error, want the client reset")
-	}
-	if !isConnReset(err) {
-		t.Errorf("err = %v, want a connection reset", err)
+	if err != nil {
+		t.Fatalf("TransportDataStats: %v", err)
 	}
 	if stats.SourceToTarget != 0 {
 		t.Errorf("SourceToTarget = %d, want 0", stats.SourceToTarget)
+	}
+}
+
+// TestTransportDataStats_ResetOnBothSidesIsReported covers a connection that
+// fails on both sides: the client aborts and the server, instead of closing
+// normally, aborts too. Neither side ended cleanly, so the reset must be
+// reported.
+func TestTransportDataStats_ResetOnBothSidesIsReported(t *testing.T) {
+	clientSide, source := tcpPair(t)
+	target, serverSide := tcpPair(t)
+	defer serverSide.Close()
+
+	// The server aborts once it has seen the EOF that the transport forwards
+	// after the client side has failed.
+	go func() {
+		io.Copy(io.Discard, serverSide)
+		abortWithReset(serverSide)
+	}()
+
+	abortWithReset(clientSide)
+
+	_, err := TransportDataStats(0, source, target)
+	if err == nil {
+		t.Fatal("TransportDataStats returned nil error, want a connection reset")
+	}
+	if !isConnReset(err) {
+		t.Errorf("err = %v, want a connection reset", err)
 	}
 }
 
@@ -151,12 +176,14 @@ func TestReportable(t *testing.T) {
 			[]result{{dir: 1}, {dir: 0, err: reset}}, nil},
 		{"server resets after the client closed cleanly",
 			[]result{{dir: 0}, {dir: 1, err: reset}}, nil},
-		{"client resets before the server closes",
-			[]result{{dir: 0, err: reset}, {dir: 1}}, reset},
+		{"client resets before the server closes cleanly",
+			[]result{{dir: 0, err: reset}, {dir: 1}}, nil},
 		{"both sides reset",
 			[]result{{dir: 1, err: reset}, {dir: 0, err: reset}}, reset},
 		{"reset, then another failure",
 			[]result{{dir: 0, err: reset}, {dir: 1, err: failure}}, reset},
+		{"another failure, then a reset",
+			[]result{{dir: 0, err: failure}, {dir: 1, err: reset}}, failure},
 		{"another failure after a clean EOF",
 			[]result{{dir: 0}, {dir: 1, err: failure}}, failure},
 		{"the first failure wins",
